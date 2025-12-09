@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sistemas de Ecuaciones — Gradiente Conjugado (Iteraciones)</title>
+  <style>
+    body{
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; 
+      margin:0; 
+      background:#f7fafc; 
+      color:#0f172a;
+      padding-top:60px; /* espacio para navbar */
+    }
+    .container{max-width:980px;margin:0 auto}
+    h1{font-size:1.6rem;margin-bottom:0.2rem}
+    .card{background:white;border-radius:10px;padding:18px;margin-bottom:18px;box-shadow:0 6px 18px rgba(2,6,23,0.06)}
+    pre{background:#0b1220;color:#e6eef8;padding:12px;border-radius:6px;overflow:auto}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px;border-bottom:1px solid #e6eef8;text-align:left;font-family:monospace}
+    .small{font-size:0.9rem;color:#334155}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .btn{display:inline-block;padding:10px 14px;background:#0ea5a4;color:white;border-radius:8px;text-decoration:none}
+    .center{text-align:center}
+
+    /* Navbar */
+    .navbar{
+      position:fixed;
+      top:0;
+      left:0;
+      width:100%;
+      background:#0ea5a4;
+      display:flex;
+      justify-content:center;
+      gap:20px;
+      padding:14px 0;
+      z-index:1000;
+    }
+    .navbar a{
+      color:white;
+      text-decoration:none;
+      font-weight:500;
+      font-size:1rem;
+    }
+    .navbar a:hover{
+      text-decoration:underline;
+    }
+    
+  </style>
+  <!-- Plotly.js CDN -->
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+</head>
+<body>
+
+  <!-- Navbar -->
+  <div class="navbar">
+    <a href="index2.html">Sistemas de Ecuaciones</a>
+    <a href="index3.html">Raíces de ecuaciones</a>
+    <a href="index4.html">Integración numérica y ec.diferenciales</a>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h1>Ejercicio — Método del Gradiente Conjugado (CG)</h1>
+      <p class="small">Contexto: Optimización de tiempos de semáforos — modelo reducido con 4 intersecciones. Resolvemos <code>Ax=b</code> con el método del Gradiente Conjugado y mostramos todas las iteraciones, gráficas de convergencia y una conclusión interpretando el resultado.</p>
+    </div>
+
+    <div class="card">
+      <h2>Enunciado</h2>
+      <p>La alcaldía quiere ajustar los tiempos de cuatro semáforos. El sistema lineal es</p>
+      <pre>A = [[4,1,0,0],[1,3,1,0],[0,1,3,1],[0,0,1,2]];
+
+b = [15,10,10,6];
+
+Resolver <strong>Ax = b</strong> usando Método del Gradiente Conjugado. Mostrar todas las iteraciones (vectores, residuos, α, β) y graficar la convergencia.</pre>
+      <p class="small">La matriz A es simétrica y definida positiva — condiciones para CG.</p>
+    </div>
+
+    <div class="card">
+      <h2>Configuración y resultado exacto (comprobación)</h2>
+      <p class="small">Usaremos punto inicial <code>x0 = [0,0,0,0]</code>. El algoritmo hace a lo sumo 4 iteraciones para una matriz 4×4.</p>
+      <div class="grid">
+        <div>
+          <h3>Datos</h3>
+          <ul>
+            <li>A (4×4) y b (4×1) definidos en el enunciado</li>
+            <li>Inicial: x<sub>0</sub> = [0,0,0,0]</li>
+            <li>Tolerancia para mostrar: 1e-12</li>
+          </ul>
+        </div>
+        <div class="center">
+          <button class="btn" id="runBtn">Ejecutar CG y mostrar iteraciones</button>
+          <p class="small">Precione y deslice, se mostrarán tablas y gráficos interactivos.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="results" style="display:none">
+      <h2>Iteraciones del Método del Gradiente Conjugado</h2>
+      <div id="tableWrap"></div>
+
+      <h3>Gráficas</h3>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <div style="flex:1 1 320px"><div id="resChart"></div></div>
+        <div style="flex:1 1 320px"><div id="compChart"></div></div>
+      </div>
+
+      <h3>Conclusión / Interpretación</h3>
+      <div id="conclusion"></div>
+
+      
+    </div>
+
+  </div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // Funciones auxiliares
+  function matVecMul(A, x){ return A.map(row => row.reduce((s, a, i) => s + a * x[i], 0)); }
+  function vecAdd(a,b){return a.map((v,i)=>v+b[i]);}
+  function vecSub(a,b){return a.map((v,i)=>v-b[i]);}
+  function dot(a,b){return a.reduce((s,v,i)=>s+v*b[i],0);}
+  function scalMul(a, s){return a.map(v=>v*s);}
+
+  const A = [[4,1,0,0],[1,3,1,0],[0,1,3,1],[0,0,1,2]];
+  const b = [15,10,10,6];
+
+  function conjugateGradient(A,b,x0,opts={tol:1e-12, maxIter:100}){
+    const n = b.length;
+    let x = x0.slice();
+    let r = vecSub(b, matVecMul(A,x));
+    let p = r.slice();
+    let rsold = dot(r,r);
+    const history = [];
+    history.push({k:0, x:x.slice(), r:r.slice(), alpha:null, beta:null, resNorm:Math.sqrt(rsold)});
+    for(let k=0;k<Math.min(n, opts.maxIter);k++){
+      const Ap = matVecMul(A,p);
+      const alpha = rsold / dot(p,Ap);
+      x = vecAdd(x, scalMul(p, alpha));
+      r = vecSub(r, scalMul(Ap, alpha));
+      const rsnew = dot(r,r);
+      const beta = rsnew / rsold;
+      history.push({k:k+1, x:x.slice(), r:r.slice(), alpha:alpha, beta:beta, resNorm:Math.sqrt(rsnew)});
+      if(Math.sqrt(rsnew) < opts.tol) break;
+      p = vecAdd(r, scalMul(p, beta));
+      rsold = rsnew;
+    }
+    return {x, history};
+  }
+
+  document.getElementById('runBtn').addEventListener('click', ()=>{
+    const x0 = [0,0,0,0];
+    const out = conjugateGradient(A,b,x0,{tol:1e-12, maxIter:10});
+    const hist = out.history;
+    showTable(hist);
+    plotResiduals(hist);
+    plotComponents(hist);
+    showConclusion(out.x);
+    document.getElementById('results').style.display='block';
+  });
+
+  function showTable(hist){
+    const wrap = document.getElementById('tableWrap');
+    let html = '<table><thead><tr><th>iter</th><th>x (vector)</th><th>r (vector)</th><th>α</th><th>β</th><th>||r||</th></tr></thead><tbody>';
+    hist.forEach(row=>{
+      html += `<tr><td>${row.k}</td><td>[${row.x.map(v=>v.toFixed(8)).join(', ')}]</td><td>[${row.r.map(v=>v.toFixed(8)).join(', ')}]</td><td>${row.alpha===null?'-':row.alpha.toExponential(6)}</td><td>${row.beta===null?'-':row.beta.toExponential(6)}</td><td>${row.resNorm.toExponential(6)}</td></tr>`;
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  }
+
+  function plotResiduals(hist){
+    const labels = hist.map(h=>h.k);
+    const data = hist.map(h=>h.resNorm);
+    Plotly.newPlot('resChart', [{
+      x: labels,
+      y: data,
+      mode: 'lines+markers',
+      name: '||r||'
+    }], {
+      title: 'Norma del residuo (escala log)',
+      yaxis: {type:'log', title:'Norma'},
+      xaxis: {title:'Iteración'}
+    });
+  }
+
+  function plotComponents(hist){
+    const labels = hist.map(h=>h.k);
+    const comps = [[],[],[],[]];
+    hist.forEach(h=>{ for(let i=0;i<4;i++) comps[i].push(h.x[i]); });
+
+    const traces = comps.map((d,i)=>({
+      x: labels,
+      y: d,
+      mode: 'lines+markers',
+      name: `x${i+1}`
+    }));
+
+    Plotly.newPlot('compChart', traces, {
+      title: 'Evolución de componentes de x',
+      xaxis: {title:'Iteración'},
+      yaxis: {title:'Valor de componente'}
+    });
+  }
+
+  function showConclusion(x){
+    const concl = document.getElementById('conclusion');
+    const exact = x.map(v=>Number(v.toFixed(10)));
+    concl.innerHTML = `<p class="small">Solución aproximada obtenida por CG: <strong>[${exact.join(', ')}]</strong></p>
+    <p class="small">Interpretación: cada componente x<sub>i</sub> representa el tiempo de ciclo óptimo asignado al semáforo i. En este modelo reducido, los valores satisfacen simultáneamente las ecuaciones de flujo.</p>
+    <p class="small">Observación: el método CG converge en ≤4 iteraciones para este sistema 4×4, y la gráfica de ||r|| muestra la rápida disminución del residuo.</p>`;
+  }
+
+});
+</script>
+</body>
+</html>

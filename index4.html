@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Integración Numérica — Método de Heun</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body{font-family:Arial,sans-serif; margin:0; background:#f7f7f7; color:#0f172a;}
+h1,h2{color:#1e293b}
+.card {
+  background:white;
+  padding:18px;
+  margin:20px;   /* menos espacio entre bloques */
+  border-radius:10px;
+  box-shadow:0 6px 18px rgba(2,6,23,0.06);
+}
+
+/* Para que la primera tarjeta no quede oculta bajo el navbar */
+.card:first-of-type {
+  margin-top:70px; /* suficiente espacio para el navbar fijo */
+}
+
+pre{background:#0b1220;color:#e6eef8;padding:12px;border-radius:6px;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px;border-bottom:1px solid #e6eef8;text-align:left;font-family:monospace}
+.btn{display:inline-block;padding:10px 14px;background:#0ea5a4;color:white;border-radius:8px;text-decoration:none;cursor:pointer}
+.center{text-align:center}
+/* Navbar */
+.navbar{
+  position:fixed;
+  top:0;
+  left:0;
+  width:100%;
+  background:#0ea5a4;
+  display:flex;
+  justify-content:center;
+  gap:20px;
+  padding:14px 0;
+  z-index:1000;
+}
+.navbar a{
+  color:white;
+  text-decoration:none;
+  font-weight:500;
+  font-size:1rem;
+}
+.navbar a:hover{
+  text-decoration:underline;
+}
+
+
+/* Canvas más pequeño */
+canvas{
+  width:100%;
+  height:180px !important;
+}
+</style>
+</head>
+<body>
+
+<!-- Navbar -->
+<div class="navbar">
+  <a href="index2.html">Sistemas de Ecuaciones</a>
+  <a href="index3.html">Raíces de ecuaciones</a>
+  <a href="index4.html">Integración numérica y ec.diferenciales</a>
+</div>
+
+<div class="card">
+<h1>Ejercicio — Método de Heun</h1>
+<p class="small"><strong>Contexto real:</strong> Estimación del enfriamiento de una taza de café recién hecho. Se desea conocer cómo disminuye la temperatura con el tiempo hasta acercarse a la temperatura ambiente. Este tipo de problemas se modela con una ecuación diferencial ordinaria y es ideal para aplicar el método de Heun (predictor–corrector de segundo orden), porque proporciona una aproximación más precisa que Euler explícito sin añadir complejidad significativa.</p>
+</div>
+
+<div class="card">
+<h2>Enunciado</h2>
+<pre>
+Temperatura inicial: T(0) = 90 °C
+Temperatura ambiente: Tamb = 20 °C
+Ley de enfriamiento de Newton: dT/dt = -k(T - Tamb), k = 0.3 min^-1
+Paso h = 1 min
+Objetivo: Usar Heun para aproximar la temperatura a t = 1, 2, 3 min y comparar con solución exacta.
+</pre>
+</div>
+
+<div class="card center">
+<button class="btn" id="runBtn">Ejecutar Método de Heun</button>
+<p>Precione el boton y deslice hacia abajo para ver la soluion</p>
+</div>
+
+<div class="card" id="results" style="display:none">
+<h2>Iteraciones del Método de Heun</h2>
+<div id="tableWrap"></div>
+
+<h3>Gráfica de temperatura</h3>
+<canvas id="tempChart"></canvas>
+
+<h3>Conclusión / Interpretación</h3>
+<div id="conclusion"></div>
+</div>
+
+<script>
+const Tamb = 20, k = 0.3, h = 1;
+const f = (t, T) => -k*(T - Tamb);
+const T_exact = t => Tamb + (90 - Tamb)*Math.exp(-k*t);
+
+function heun(T0, h, n){
+  let t=0, T=T0;
+  const history = [{t, T, Tp:null, T_next:null, T_exact:T_exact(t)}];
+  for(let i=1;i<=n;i++){
+    const Tp = T + h*f(t,T); // Predictor
+    const T_next = T + (h/2)*(f(t,T) + f(t+h,Tp)); // Corrector
+    t += h;
+    history.push({t, T, Tp, T_next, T_exact:T_exact(t)});
+    T = T_next;
+  }
+  return history;
+}
+
+function showTable(hist){
+  let html = '<table><thead><tr><th>t (min)</th><th>T_n (°C)</th><th>T_predictor (°C)</th><th>T_{n+1} Heun (°C)</th><th>T_exact (°C)</th></tr></thead><tbody>';
+  hist.forEach(h=>{
+    html += `<tr><td>${h.t.toFixed(0)}</td><td>${h.T.toFixed(4)}</td><td>${h.Tp===null?'-':h.Tp.toFixed(4)}</td><td>${h.T_next===null?'-':h.T_next.toFixed(4)}</td><td>${h.T_exact.toFixed(4)}</td></tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('tableWrap').innerHTML = html;
+}
+
+function plotTemperature(hist){
+  const labels = hist.map(h=>h.t);
+  const Heun = hist.map(h=>h.T_next!==null?h.T_next:h.T);
+  const exact = hist.map(h=>h.T_exact);
+  const ctx = document.getElementById('tempChart').getContext('2d');
+  new Chart(ctx,{
+    type:'line',
+    data:{labels, datasets:[
+      {label:'Heun', data:Heun, borderColor:'#0ea5a4', tension:0.3, fill:false},
+      {label:'Solución exacta', data:exact, borderColor:'#f97316', tension:0.3, fill:false}
+    ]},
+    options:{plugins:{legend:{position:'bottom'}}, scales:{y:{title:{display:true,text:'Temperatura (°C)'}}, x:{title:{display:true,text:'Tiempo (min)'}}}}
+  });
+}
+
+function showConclusion(hist){
+  const last = hist[hist.length-1];
+  const concl = document.getElementById('conclusion');
+  concl.innerHTML = `<p class="small">Después de 3 min, temperatura aproximada por Heun: T ≈ ${last.T_next.toFixed(4)} °C</p>
+  <p class="small">Temperatura exacta: T_exact ≈ ${last.T_exact.toFixed(4)} °C</p>
+  <p class="small">Interpretación: Heun proporciona una aproximación cercana a la solución exacta, mostrando cómo la taza de café se aproxima gradualmente a la temperatura ambiente.</p>`;
+}
+
+document.getElementById('runBtn').addEventListener('click',()=>{
+  const hist = heun(90,h,3);
+  showTable(hist);
+  plotTemperature(hist);
+  showConclusion(hist);
+  document.getElementById('results').style.display='block';
+});
+</script>
+
+</body>
+</html>

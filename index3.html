@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Raíces de Ecuaciones — Método de Bisección</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --bg:#f7f7f7; --fg:#0f172a; --card:#fff; --muted:#334155; --accent:#0ea5a4;
+      --shadow:0 6px 18px rgba(2,6,23,0.06);
+    }
+    body{font-family:Arial,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial; margin:0;padding-top:60px; background:var(--bg); color:var(--fg);}
+    /* Navbar */
+    .navbar{background:#0b1220; color:#e6eef8; box-shadow:var(--shadow); position:sticky; top:0; z-index:1000;}
+    .navwrap{max-width:980px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; padding:12px 16px;}
+    .brand{font-weight:bold; letter-spacing:0.3px;}
+    .navlinks{display:flex; gap:14px;}
+    .navlinks a{color:#e6eef8; text-decoration:none; font-size:0.95rem;}
+    .navlinks a:hover{color:#93c5fd;}
+    /* Layout */
+    .container{max-width:980px; margin:20px auto; padding:0 16px;}
+    h1,h2{color:#1e293b; margin:0 0 8px;}
+    .small{font-size:0.92rem; color:var(--muted);}
+    .card{background:var(--card); padding:18px; margin-bottom:18px; border-radius:10px; box-shadow:var(--shadow);}
+    pre{background:#0b1220; color:#e6eef8; padding:12px; border-radius:6px; overflow:auto;}
+    table{width:100%; border-collapse:collapse;}
+    th,td{padding:8px; border-bottom:1px solid #e6eef8; text-align:left; font-family:monospace; font-size:0.95rem;}
+    .btn{display:inline-block; padding:10px 14px; background:var(--accent); color:white; border-radius:8px; text-decoration:none; cursor:pointer; border:none;}
+    .center{text-align:center;}
+    .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+    .charts{display:flex; gap:12px; flex-wrap:wrap;}
+    .chartbox{flex:1 1 360px; background:#fff; border-radius:10px; padding:12px; box-shadow:var(--shadow);}
+    canvas{width:100%; height:260px;}
+    .note{margin-top:8px; color:var(--muted); font-size:0.9rem;}
+
+    /* Navbar */
+    .navbar{
+      position:fixed;
+      top:0;
+      left:0;
+      width:100%;
+      background:#0ea5a4;
+      display:flex;
+      justify-content:center;
+      gap:20px;
+      padding:14px 0;
+      z-index:1000;
+    }
+    .navbar a{
+      color:white;
+      text-decoration:none;
+      font-weight:500;
+      font-size:1rem;
+    }
+    .navbar a:hover{
+      text-decoration:underline;
+    }
+  </style>
+</head>
+<body>
+  <!-- Navbar -->
+  <div class="navbar">
+    <a href="index2.html">Sistemas de Ecuaciones</a>
+    <a href="index3.html">Raíces de ecuaciones</a>
+    <a href="index4.html">Integración numérica y ec.diferenciales</a>
+  </div>
+
+  <div class="container">
+    <div class="card" id="enunciado">
+      <h1>Ejercicio — Método de Bisección</h1>
+      <p class="small"><strong>Contexto real:</strong> Eres un técnico que debe apuntar la inclinación de un lanzador para que un proyectil, lanzado desde el mismo nivel del objetivo, alcance una distancia horizontal específica. Con una velocidad inicial conocida, hay dos ángulos posibles que alcanzan la misma distancia. Aplicaremos el método de bisección para encontrar uno de esos ángulos con precisión.</p>
+    </div>
+
+    <div class="card">
+      <h2>Enunciado</h2>
+      <pre>
+Un proyectil se lanza con velocidad inicial v = 50 m/s desde el nivel del objetivo.
+Se desea que la distancia horizontal alcanzada sea d = 200 m.
+Suponiendo g = 9.81 m/s² y despreciando resistencia del aire, la ecuación de la distancia en función del ángulo de elevación θ es:
+
+R(θ) = (v^2/g) * sin(2θ)
+
+Planteamos la función:
+
+f(θ) = (v^2/g) * sin(2θ) - d
+
+Se busca θ ∈ [0, π/2] tal que f(θ) = 0.
+Observación: la distancia máxima Rmax = v^2/g ≈ 254.84 m, por lo que d = 200 m < Rmax, existiendo dos soluciones reales.
+Tomaremos el intervalo [0, π/4] para encontrar la raíz menor.</pre>
+    </div>
+
+    <div class="card center">
+              <p class="note">Precione el boton y Se generarán la tabla de iteraciones y dos gráficas: convergencia y solución f(θ) con la raíz marcada.</p>
+
+      <button class="btn" id="runBtn">Ejecutar bisección y mostrar resultados</button>
+    </div>
+
+    <div class="card" id="results" style="display:none">
+      <h2 id="iteraciones">Iteraciones del método de bisección</h2>
+      <div id="tableWrap"></div>
+
+      <h3 id="graficas">Gráficas</h3>
+      <div class="charts">
+        <div class="chartbox">
+          <h4 style="margin:0 0 8px;">Convergencia: |f(c)| por iteración</h4>
+          <canvas id="resChart"></canvas>
+        </div>
+        <div class="chartbox">
+          <h4 style="margin:0 0 8px;">Función f(θ) y raíz encontrada</h4>
+          <canvas id="solChart"></canvas>
+        </div>
+      </div>
+
+      <h3 id="conclusion">Conclusión / Interpretación</h3>
+      <div id="conclusionBox"></div>
+    </div>
+  </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  // Parámetros del problema
+  const v = 50, g = 9.81, d = 200;
+  const f = theta => (v*v/g)*Math.sin(2*theta) - d;
+
+  // Bisección
+  function bisection(a,b,tol=1e-6,maxIter=50){
+    const history = [];
+    const fa = f(a), fb = f(b);
+    if(fa*fb > 0){
+      alert('f(a) y f(b) deben cambiar de signo en el intervalo. Revisa el dominio.');
+      return {root: NaN, history: []};
+    }
+    let c=a, fc=f(a);
+    for(let k=1;k<=maxIter;k++){
+      c = (a+b)/2;
+      fc = f(c);
+      history.push({iter:k, a, b, c, fc});
+      if(Math.abs(fc) < tol || (b-a)/2 < tol) break;
+      if(f(a)*fc < 0) b = c;
+      else a = c;
+    }
+    return {root:c, history};
+  }
+
+  // Tabla
+  function showTable(hist){
+    const wrap = document.getElementById('tableWrap');
+    let html = '<table><thead><tr><th>Iter</th><th>a</th><th>b</th><th>c</th><th>f(c)</th></tr></thead><tbody>';
+    hist.forEach(h=>{
+      html += `<tr>
+        <td>${h.iter}</td>
+        <td>${h.a.toFixed(6)}</td>
+        <td>${h.b.toFixed(6)}</td>
+        <td>${h.c.toFixed(6)}</td>
+        <td>${h.fc.toExponential(6)}</td>
+      </tr>`;
+    });
+    html += '</tbody></table>';
+    wrap.innerHTML = html;
+  }
+
+  // Gráficos (Chart.js)
+  let resChart = null;
+  let solChart = null;
+
+  function plotConvergence(hist){
+    const labels = hist.map(h=>h.iter);
+    const data = hist.map(h=>Math.abs(h.fc));
+    const ctx = document.getElementById('resChart').getContext('2d');
+    if(resChart){ resChart.destroy(); }
+    resChart = new Chart(ctx, {
+      type:'line',
+      data:{
+        labels,
+        datasets:[{
+          label:'|f(c)|',
+          data,
+          borderColor:'#0ea5a4',
+          backgroundColor:'rgba(14,165,164,0.15)',
+          fill:true,
+          tension:0.3
+        }]
+      },
+      options:{
+        responsive:true,
+        scales:{
+          y:{type:'logarithmic', title:{display:true,text:'|f(c)| (log)'}},
+          x:{title:{display:true,text:'Iteración'}}
+        },
+        plugins:{legend:{display:true, position:'bottom'}}
+      }
+    });
+  }
+
+  // Gráfica de la solución: f(θ) en el intervalo y la raíz marcada
+  function plotSolution(root, a=0, b=Math.PI/4){
+    // Malla de puntos
+    const N = 200;
+    const xs = [];
+    const ys = [];
+    const deg = x => x * 180 / Math.PI;
+    for(let i=0;i<=N;i++){
+      const theta = a + (b-a)*i/N;
+      xs.push(deg(theta));
+      ys.push(f(theta));
+    }
+    const ctx = document.getElementById('solChart').getContext('2d');
+    if(solChart){ solChart.destroy(); }
+    solChart = new Chart(ctx, {
+      type:'line',
+      data:{
+        labels: xs,
+        datasets:[
+          {
+            label:'f(θ) = (v²/g) sin(2θ) - d',
+            data: ys,
+            borderColor:'#1e293b',
+            tension:0.25,
+            fill:false
+          },
+          {
+            label:`Raíz θ ≈ ${(deg(root)).toFixed(2)}°`,
+            data: xs.map(xdeg => xdeg === deg(root) ? 0 : null),
+            borderColor:'#ef4444',
+            pointBackgroundColor:'#ef4444',
+            pointRadius:4,
+            showLine:false
+          }
+        ]
+      },
+      options:{
+        responsive:true,
+        scales:{
+          y:{title:{display:true,text:'f(θ)'}},
+          x:{title:{display:true,text:'θ (grados)'}}
+        },
+        plugins:{
+          legend:{display:true, position:'bottom'},
+          tooltip:{enabled:true}
+        }
+      }
+    });
+  }
+
+  // Conclusión
+  function showConclusion(root){
+    const concl = document.getElementById('conclusionBox');
+    const deg = root * 180 / Math.PI;
+    const alt = (Math.PI/2 - root) * 180 / Math.PI;
+    concl.innerHTML = `
+      <p class="small">Raíz aproximada: θ ≈ ${root.toFixed(6)} rad ≈ ${deg.toFixed(2)}°</p>
+      <p class="small">Interpretación: este ángulo es la inclinación del lanzador que permite alcanzar los 200 m. Existe otra solución complementaria θ₂ ≈ ${alt.toFixed(2)}°.</p>
+      <p class="small">La convergencia se observa en la disminución de |f(c)|. La gráfica f(θ) muestra la intersección con 0 en la raíz marcada.</p>
+    `;
+  }
+
+  // Click: ejecutar
+  document.getElementById('runBtn').addEventListener('click', () => {
+    const a = 0, b = Math.PI/4;
+    const res = bisection(a, b, 1e-6, 50);
+    if(!res.history.length){ return; }
+    showTable(res.history);
+    plotConvergence(res.history);
+    plotSolution(res.root, a, b);
+    showConclusion(res.root);
+    document.getElementById('results').style.display = 'block';
+  });
+});
+</script>
+</body>
+</html>
